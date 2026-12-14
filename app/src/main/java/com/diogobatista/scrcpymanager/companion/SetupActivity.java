@@ -1,11 +1,17 @@
 package com.diogobatista.scrcpymanager.companion;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -42,11 +48,51 @@ public final class SetupActivity extends Activity {
         layout.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         layout.addView(status, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         layout.addView(authorize, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Button dockRecovery = new Button(this);
+            dockRecovery.setText(R.string.dock_recovery_title);
+            dockRecovery.setOnClickListener(view -> showDockRecovery());
+            layout.addView(dockRecovery, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         setContentView(layout);
         Shizuku.addBinderReceivedListenerSticky(binderListener);
         Shizuku.addBinderDeadListener(deadListener);
         Shizuku.addRequestPermissionResultListener(permissionListener);
         refresh();
+    }
+
+    private void showDockRecovery() {
+        boolean enabled = !DockAdbRecovery.token(this).isEmpty();
+        EditText token = new EditText(this);
+        token.setHint(enabled ? R.string.dock_recovery_token_keep : R.string.dock_recovery_token);
+        token.setSingleLine(true);
+        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        token.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(R.string.dock_recovery_title)
+                .setMessage(getString(DockAdbRecovery.status(this)) + "\n\n" + getString(R.string.dock_recovery_help))
+                .setView(token)
+                .setPositiveButton(R.string.dock_recovery_save, null)
+                .setNegativeButton(android.R.string.cancel, null);
+        if (enabled) builder.setNeutralButton(R.string.dock_recovery_disable,
+                (dialog, button) -> DockAdbRecovery.disable(this));
+        AlertDialog dialog = builder.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String value = token.getText().toString().trim();
+            if (value.isEmpty()) value = DockAdbRecovery.token(this);
+            if (value.isEmpty()) {
+                token.setError(getString(R.string.dock_recovery_token_required));
+                return;
+            }
+            if (!DockAdbRecovery.hasTrustedStarter(this)) {
+                token.setError(getString(R.string.dock_recovery_untrusted));
+                return;
+            }
+            DockAdbRecovery.enable(this, value);
+            dialog.dismiss();
+        });
     }
 
     private void requestAuthorization() {

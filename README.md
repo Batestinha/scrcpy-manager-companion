@@ -90,6 +90,27 @@ Both return protocol-versioned JSON as ordered-broadcast result data. `START`
 binds the daemon when Shizuku is running and already authorized; it never opens
 the setup activity or prompts the user.
 
+## Dock ADB recovery (1.4.4)
+
+On Android 11 or later, the companion can request phone-side recovery of the
+legacy ADB listener on port 5555. The feature starts off. It uses Shizuku-Next’s
+authenticated START action and waits for Ethernet after the first unlock
+following a reboot. Android can schedule the check when the dock appears later.
+
+1. In Shizuku-Next, pair Wireless debugging on your trusted Wi-Fi. Select
+   **Wireless** as the default start method, enable **TCP mode**, and set the
+   **TCP port** to `5555`.
+2. Keep authentication enabled for Shizuku-Next Intents and copy its token.
+3. Open **Dock ADB recovery** in the companion, enter the token, and select
+   **Save and check**. Use **Disable** to cancel recovery and clear the token.
+
+The companion checks the loopback listener on the phone and sends at most one
+start request per check. It verifies the installed Shizuku-Next signing
+certificate before sending the token. Shizuku-Next needs trusted Wi-Fi to
+bootstrap the listener when Android clears it. If Shizuku-Next is already
+running with the listener closed, restart it from its own app after checking its
+TCP settings. The companion displays whether the port opened during its check.
+
 ## Requirements
 
 - Android 8.0 (API 26) or newer

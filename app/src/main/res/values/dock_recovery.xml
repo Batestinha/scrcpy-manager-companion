@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dock_recovery_title">Dock ADB recovery</string>
+    <string name="dock_recovery_help">After the first unlock, the companion waits for Ethernet and asks Shizuku-Next to start if port 5555 is closed. In Shizuku-Next, pair Wireless debugging on your trusted Wi-Fi, set the default start method to Wireless, enable TCP mode on port 5555, and copy the authentication token from Intents.</string>
+    <string name="dock_recovery_token">Shizuku-Next authentication token</string>
+    <string name="dock_recovery_token_keep">Enter a token to replace the saved token</string>
+    <string name="dock_recovery_token_required">Enter the token from Shizuku-Next Intents.</string>
+    <string name="dock_recovery_untrusted">Install a supported, signed Shizuku-Next build.</string>
+    <string name="dock_recovery_save">Save and check</string>
+    <string name="dock_recovery_disable">Disable</string>
+    <string name="dock_recovery_disabled">Automatic dock recovery is off.</string>
+    <string name="dock_recovery_waiting">Waiting to check port 5555 on Ethernet.</string>
+    <string name="dock_recovery_listening">Last check found port 5555 listening.</string>
+    <string name="dock_recovery_probe_failed">The companion could not check the local port.</string>
+    <string name="dock_recovery_request_failed">The companion could not send the request to Shizuku-Next.</string>
+    <string name="dock_recovery_requested">Shizuku-Next was asked to start. Port 5555 stayed closed during the check. Check the token, Wi-Fi pairing and TCP mode in Shizuku-Next.</string>
+    <string name="dock_recovery_schedule_failed">Android could not schedule the dock check. Try Save and check again.</string>
+</resources>
