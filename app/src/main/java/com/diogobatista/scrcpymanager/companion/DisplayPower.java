@@ -26,17 +26,27 @@ final class DisplayPower {
     private DisplayPower() { }
 
     static Boolean isFauxOff() throws Exception {
-        Class<?> global = Class.forName("android.hardware.display.DisplayManagerGlobal");
-        Object manager = global.getMethod("getInstance").invoke(null);
-        Object info = global.getMethod("getDisplayInfo", int.class).invoke(manager, 0);
-        if (info == null) return null;
-        // Real sleep/doze must keep normal call/notification vibration behavior.
-        if (info.getClass().getField("state").getInt(info) != 2) return false; // Display.STATE_ON
+        if (!isLogicalOn()) return false;
+        return panelOff();
+    }
+
+    static Boolean panelOff() throws Exception {
         return PhysicalDisplayState.allInternalDisplaysOff(
                 ShellCommand.run("/system/bin/dumpsys", "SurfaceFlinger", "--displays"));
     }
 
-    static boolean restoreNormal() {
+    static boolean isLogicalOn() throws Exception {
+        Class<?> global = Class.forName("android.hardware.display.DisplayManagerGlobal");
+        Object manager = global.getMethod("getInstance").invoke(null);
+        Object info = global.getMethod("getDisplayInfo", int.class).invoke(manager, 0);
+        if (info == null) throw new IllegalStateException("Default display unavailable");
+        // Real sleep/doze must keep normal call/notification vibration behavior.
+        return info.getClass().getField("state").getInt(info) == 2; // Display.STATE_ON
+    }
+
+    static boolean restoreNormal() { return setPower(true); }
+
+    static boolean setPower(boolean on) {
         try {
             boolean multi = Build.VERSION.SDK_INT >= 29;
             if (multi && Build.VERSION.SDK_INT >= 34 && "honor".equalsIgnoreCase(Build.BRAND)
@@ -46,7 +56,7 @@ final class DisplayPower {
                         ? SURFACE_CONTROL.getMethod("getBuiltInDisplay", int.class)
                         : SURFACE_CONTROL.getMethod("getInternalDisplayToken");
                 IBinder token = (IBinder) (Build.VERSION.SDK_INT < 29 ? tokenMethod.invoke(null, 0) : tokenMethod.invoke(null));
-                return setMode(token);
+                return setMode(token, on);
             }
             Class<?> tokenOwner = SURFACE_CONTROL;
             if (Build.VERSION.SDK_INT >= 34 && !hasMethod(SURFACE_CONTROL, "getPhysicalDisplayIds"))
@@ -55,7 +65,7 @@ final class DisplayPower {
             if (ids == null || ids.length == 0) return false;
             boolean ok = true;
             Method getToken = tokenOwner.getMethod("getPhysicalDisplayToken", long.class);
-            for (long id : ids) ok &= setMode((IBinder) getToken.invoke(null, id));
+            for (long id : ids) ok &= setMode((IBinder) getToken.invoke(null, id), on);
             return ok;
         } catch (Throwable error) {
             android.util.Log.e("ScrcpyMgrCompanion", "Hidden display-power API failed", error);
@@ -63,10 +73,10 @@ final class DisplayPower {
         }
     }
 
-    private static boolean setMode(IBinder token) throws ReflectiveOperationException {
+    private static boolean setMode(IBinder token, boolean on) throws ReflectiveOperationException {
         if (token == null) return false;
         SURFACE_CONTROL.getMethod("setDisplayPowerMode", IBinder.class, int.class)
-                .invoke(null, token, POWER_MODE_NORMAL);
+                .invoke(null, token, on ? POWER_MODE_NORMAL : 0);
         return true;
     }
 

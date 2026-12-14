@@ -33,6 +33,7 @@ public final class CompanionUserService extends ICompanionService.Stub {
     private volatile String armedSession;
     private final HapticsGuard haptics = new HapticsGuard(this::ownsDisplaySession);
     private final CableLossGuard cableGuard = new CableLossGuard(haptics);
+    private final DisplayPolicyGuard displayPolicy = new DisplayPolicyGuard(cableGuard::liveSession);
 
     public CompanionUserService() { start(); }
     public CompanionUserService(Context ignored) { start(); }
@@ -45,10 +46,13 @@ public final class CompanionUserService extends ICompanionService.Stub {
 
     private void run() {
         try {
+            // Shizuku may launch the replacement before the old daemon finishes
+            // restoring haptics and closing its socket. Acquire ownership first.
+            server = openSocket();
             restoreStaleMarker();
             cableGuard.start();
             haptics.start();
-            server = new LocalServerSocket(SOCKET_NAME);
+            displayPolicy.start();
             while (!stopping) {
                 LocalSocket socket = server.accept();
                 Thread client = new Thread(() -> handle(socket), "display-cleanup-client");
@@ -59,8 +63,22 @@ public final class CompanionUserService extends ICompanionService.Stub {
             if (!stopping) Log.e(TAG, "Companion socket stopped", error);
             restoreOwnedSession("service-failure");
             cableGuard.shutdown();
+            displayPolicy.shutdown();
             haptics.shutdown();
         }
+    }
+
+    private LocalServerSocket openSocket() throws Exception {
+        java.io.IOException last = null;
+        for (int attempt = 0; attempt < 50 && !stopping; attempt++) {
+            try { return new LocalServerSocket(SOCKET_NAME); }
+            catch (java.io.IOException busy) {
+                last = busy;
+                Thread.sleep(100);
+            }
+        }
+        if (last != null) throw last;
+        throw new InterruptedException("Service stopped before socket acquisition");
     }
 
     private void handle(LocalSocket socket) {
@@ -87,6 +105,11 @@ public final class CompanionUserService extends ICompanionService.Stub {
                     if (watch.length != 6) throw new IllegalArgumentException("Invalid WATCH");
                     cableGuard.register(watch[1], Integer.parseInt(watch[2]), Integer.parseInt(watch[3]), watch[4], watch[5]);
                     write(writer, "WATCHING " + watch[1]);
+                } else if (hello && parts.length == 3 && "DISPLAY".equals(parts[0]) && validUuid(parts[1])) {
+                    displayPolicy.setIntent(parts[1], parts[2]);
+                    write(writer, "DISPLAY-SET " + parts[1]);
+                } else if (hello && "DISPLAY_STATUS".equals(line)) {
+                    write(writer, "DISPLAY_STATUS " + displayPolicy.status());
                 } else if (hello && parts.length == 2 && "ARM".equals(parts[0]) && validUuid(parts[1])) {
                     synchronized (stateLock) {
                         if (armedSession != null && !armedSession.equals(parts[1])) restoreLocked("stale-session-replaced");
@@ -205,6 +228,7 @@ public final class CompanionUserService extends ICompanionService.Stub {
 
     @Override public void destroy() {
         stopping = true;
+        displayPolicy.shutdown();
         cableGuard.shutdown();
         restoreOwnedSession("service-destroyed");
         haptics.shutdown();

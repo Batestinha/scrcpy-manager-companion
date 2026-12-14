@@ -1,0 +1,12 @@
+plugins { id "com.android.application" }
+android {
+    namespace "com.diogobatista.scrcpypolicyprobe"
+    compileSdk 37
+    defaultConfig {
+        applicationId "com.diogobatista.scrcpypolicyprobe"
+        minSdk 26
+        targetSdk 37
+        versionCode 1
+        versionName "1.0"
+    }
+}

@@ -19,10 +19,18 @@ final class CableLossGuard {
     private final HapticsGuard haptics;
     private volatile boolean stopping;
     private int disconnectedSamples;
+    private volatile boolean restoring;
 
     CableLossGuard(HapticsGuard haptics) { this.haptics = haptics; }
 
     boolean isWatching() { return watch != null; }
+
+    String liveSession() {
+        Watch current = watch;
+        if (stopping || restoring || current == null) return null;
+        try { return matches(current.videoPid, current.videoStart, true) ? current.session : null; }
+        catch (Exception unavailable) { return null; }
+    }
 
     synchronized void start() {
         try {
@@ -46,6 +54,7 @@ final class CableLossGuard {
         if (watch != null && !watch.session.equals(session))
             throw new IllegalStateException("Previous video watch has not finished cleanup");
         watch = new Watch(session, videoPid, videoStart, audioPid, audioStart, kind, iface);
+        restoring = false;
         persist();
         disconnectedSamples = 0;
         Log.i(TAG, "Watching video " + videoPid + " and audio " + audioPid + " on " + kind + "/" + iface + "; no heartbeat");
@@ -72,6 +81,7 @@ final class CableLossGuard {
     }
 
     private void finish(String reason, boolean stopVideo) throws Exception {
+        restoring = true;
         Watch old = watch;
         stop(old.audioPid, old.audioStart, false);
         if (stopVideo) stop(old.videoPid, old.videoStart, true);

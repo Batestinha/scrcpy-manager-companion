@@ -8,6 +8,59 @@ screen off.
 The companion does not use a permanent notification or a standalone heartbeat.
 The desktop manager arms cable-loss protection only for the active session.
 
+## Managed display policy (1.4.3)
+
+Manager 1.4.0 enables the policy after wired-session startup protection has been
+verified. Normal content keeps the physical panel off with scrcpy mirroring
+active. Visible `FLAG_SECURE` windows, secure compositor layers, and protected
+buffers temporarily restore physical panel power to NORMAL. Two consecutive
+clear samples return it to OFF. Secure pixels remain protected by Android;
+the companion reads window/layer metadata, not screenshots.
+
+The policy uses the existing `SurfaceControl.setDisplayPowerMode` port, and
+checks the actual SurfaceFlinger panel mode after writes. Android call/proximity
+transitions that turn the panel back on are repaired when the logical display
+is ON. Real sleep and proximity blanking are respected; the policy does not
+override the proximity sensor. Probes run locally with bounded output/timeouts.
+
+A physical POWER/WAKEUP event suspends automatic control for the session.
+Scrcpy's explicit screen-on command does the same; its screen-off command
+re-enables management. The physical input reader discards other events and
+does not store input. Unknown secure state or unavailable physical-input
+monitoring leaves/restores the panel on while Android is logically awake.
+Audio WATCH updates do not reset display intent. Intent persists across daemon
+replacement and is bound to the validated video PID/start time and wired WATCH;
+video exit/cable loss retains the existing display and vibration restoration.
+
+The shell/root-only socket adds `DISPLAY <session-uuid> managed|user` and
+`DISPLAY_STATUS`. Status exposes intent, secure/logical/physical state, input
+monitor availability, last sample time, and a bounded diagnostic error.
+
+`probe/` is a separate synthetic test APK, never bundled with the companion.
+`tools/test_display_policy_live.py` verifies normal/secure windows, a secure
+SurfaceView, recovery after an automatic panel wake, and continuing video frames.
+It checks physical panel power and unchanged video PID without inspecting
+secure content. Build with `:probe:assembleDebug`, install the probe, then run:
+
+```powershell
+python tools/test_display_policy_live.py --serial 192.0.2.10:5555 --report validation.json
+```
+
+The compositor parser follows AOSP's `surfaceflinger_layers.proto` wire fields
+(also maintained in the Google Perfetto repository). Unsupported/malformed
+foreground metadata is treated as unknown. Detached and secondary-display
+layers are excluded from the default-display decision.
+The active composition list supplies visibility because physical-display
+visible regions may be absent or stale while the panel is off. Version 1.4.1
+includes this correction, found by the live surface-only secure test.
+Version 1.4.2 preserves unknown metadata without unboxing null and waits for the
+previous daemon's socket to close during in-place upgrades before starting guards.
+Version 1.4.3 immediately retries up to two ambiguous metadata reads before
+changing physical power. This avoids briefly waking the panel when launch
+animations create layers between the compositor's separate metadata snapshots.
+Confirmed secure content is handled immediately; persistent unknown state still
+restores the panel. Logical sleep/proximity is rechecked after the reads.
+
 ## Vibration and haptics
 
 While a companion-managed scrcpy session is active, the companion checks the
